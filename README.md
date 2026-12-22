@@ -17,7 +17,7 @@ lceda-pro doctor
 
 ## 研发入口
 - [开发规范](AGENTS.md)
-- [架构、迭代与验收](ProjectGuided/architecture.md)
+- [当前项目边界](ProjectGuided/architecture.md)
 - [官方资料与交付要求](ProjectGuided/official.md)
 - [版本能力矩阵](ProjectGuided/capabilities.md) 可用 `py -3.12 tools/probe.py` 只读复查 15 类 47 个目标方法。索引命中不保证实操成功。
 - [原生案例复测](ProjectGuided/baseline.md) 会创建独立的本地实验工程，运行前先阅读副作用说明。
