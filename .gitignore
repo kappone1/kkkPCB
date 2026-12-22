@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.runtime/
+artifacts/
+*.log
+*.eprj3/
+*.epro
+*.zip
+*.pem
+*.key

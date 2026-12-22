@@ -1,1 +1,25 @@
-# kkkPCB
+# AstraEDA
+
+面向嘉立创 EDA 专业版 CLI 的轻量硬件设计技能包。目标是在 Codex、WorkBuddy、ZCode 等宿主内，从自然语言需求生成可编辑工程，支持保留约束的增量改版和复验。
+
+**当前为第一轮研发基线。** 尚未交付可安装的设计 Skill，也没有完成多宿主验证。
+
+## 本地检查
+
+在 Windows PowerShell 进入仓库根目录。使用 Python 3.12 标准库，无需安装依赖。
+
+```powershell
+py -3.12 -m unittest discover -s tests -v
+lceda-pro doctor
+```
+
+首条命令应返回 OK，覆盖调用失败、作业中断、部分完成及证据缺失。第二条仅诊断桌面桥接，未开启编辑器时 connected 可为 false。离线测试不操作 EDA。
+
+## 研发入口
+
+- [开发规范](AGENTS.md)
+- [架构、迭代与验收](ProjectGuided/architecture.md)
+
+提交比赛前须另行完成可安装技能包、至少三个真实可运行案例、模型运行记录、目标验收表和演示视频。未授权不得公开。
+
+#嘉立创EDA AI生态热身赛
