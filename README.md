@@ -23,3 +23,5 @@ lceda-pro doctor
 提交比赛前须另行完成可安装技能包、至少三个真实可运行案例、模型运行记录、目标验收表和演示视频。未授权不得公开。
 
 #嘉立创EDA AI生态热身赛
+- [官方资料与交付要求](ProjectGuided/official.md)
+- [版本能力矩阵](ProjectGuided/capabilities.md) 可用 `py -3.12 tools/probe.py` 只读复查 15 类 47 个目标方法。索引命中不保证实操成功。
