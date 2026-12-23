@@ -40,3 +40,29 @@ function run({kind='pcb',wrong,swap,drc=true,timeout,off,page={items:[],hasMore:
  await assert.rejects(run({drc:'true'}),/Missing/);
  console.log('Links, template, JS syntax and 11 simulated editor outcomes passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+const fabBody = read('references/08-fab.md').match(/~~~js\r?\n([\s\S]*?)~~~/)[1];
+const fab = new Body('eda', '__CLI__', fabBody);
+async function testExport() {
+ const outputs = [];
+ const file = name => ({name, size: 12});
+ const eda = {
+  pcb_ManufactureData: {
+   getGerberFile: ()=>file('fab.zip'), getBomFile: ()=>file('bom.csv'),
+   getPickAndPlaceFile: ()=>file('positions.csv')
+  },
+  sys_FileSystem: {saveFileToFileSystem: (dir, f, name)=>{
+   if (!dir.endsWith('/') || name !== f.name) return false;
+   outputs.push(name);
+   return true;
+  }}
+ };
+ const ctx = {args:{dir:'output/'}};
+ await fab(eda, ctx);
+ assert.deepEqual(outputs, ['fab.zip','bom.csv','positions.csv']);
+ eda.pcb_ManufactureData.getBomFile = ()=>file('../escape.csv');
+ await assert.rejects(fab(eda, ctx), /Unsafe/);
+ eda.pcb_ManufactureData.getBomFile = ()=>file('fab.zip');
+ await assert.rejects(fab(eda, ctx), /Duplicate/);
+ console.log('Directory exports, path and duplicate checks passed.');
+}
+testExport().catch(e=>{console.error(e);process.exitCode=1});
