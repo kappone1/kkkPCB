@@ -1,0 +1,28 @@
+# 08 制造资料
+
+**输入** 当前 PCB、同版网表与 BOM、装配版本、已验记录和用户指定输出范围。
+
+**执行**
+1. 汇总前序检查。只在授权的全新本地输出目录工作。存在阻断时不交付生产包，用户明确需要诊断时独立标记为不可投产。查 PCB_ManufactureData 和 SYS_FileSystem 对应方法。重核活动 PCB 身份和保存结果。
+2. 在同一 JS 函数体内逐项取 File 并写盘。以下片段接在工程与文档身份守卫之后，dir 由宿主传入已核准的空目录绝对路径，使用正斜杠并以 / 结尾。每一项写前查重，失败保留部分目录，重新核实后另开新目录。
+
+~~~js
+const dir = __CLI__.args.dir;
+const m = eda.pcb_ManufactureData;
+const outputs = [];
+for (const get of [() => m.getGerberFile("fabrication"),
+                   () => m.getBomFile("assembly", "csv"),
+                   () => m.getPickAndPlaceFile("placement", "csv", "mm")]) {
+    const f = await get();
+    if (!f || !f.name || !(f.size > 0)) throw new Error("Empty export");
+    const ok = await eda.sys_FileSystem.saveFileToFileSystem(dir, f);
+    if (ok !== true) throw new Error("Save failed");
+    outputs.push({name:f.name, bytes:f.size});
+}
+return outputs;
+~~~
+
+3. 宿主独立核实磁盘路径、字节数和摘要。展开检查 Gerber 铜层数、板框、内槽、阻焊、丝印、钻孔与金属化分类，按工艺核对钢网。检查 BOM 数量、DNP、拼板口径，逐位号核对贴片坐标原点、单位、角度和底面。文件缺项或版本漂移即停止。
+4. 写 manifest.json，列出工程与板 UUID、修订、板版本摘要、客户端版本、每个文件的相对路径和 SHA-256、检查结果和未验范围。重新打开最终包复核清单。只交本地文件，不触发订单或上传。
+
+**输出与验收** 交付清单和实际文件逐项一致，所有适用门禁通过。工艺审核、信号完整性、安规、样板实测和量产授权分别列明。

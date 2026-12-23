@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "skill": "astraeda@0.1.0",
+  "revision": 1,
+  "parent": null,
+  "goal": null,
+  "source": null,
+  "editor": {
+    "version": null,
+    "projectId": null,
+    "schematicId": null,
+    "pageIds": [],
+    "pcbId": null
+  },
+  "active": null,
+  "stages": {
+    "01": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "02": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "03": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "04": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "05": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "06": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "07": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    },
+    "08": {
+      "status": "pending",
+      "inputs": [],
+      "outputs": [],
+      "checks": [],
+      "attempts": 0
+    }
+  },
+  "blockers": [],
+  "changes": []
+}

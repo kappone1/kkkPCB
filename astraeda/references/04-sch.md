@@ -1,0 +1,30 @@
+# 04 建立工程与生成原理图
+
+**输入** 经核实的器件库身份、引脚分配、预期网络、NC 表、分区和目标工程授权。
+
+**执行**
+
+1. 新项目仅在授权的本地位置操作。用 doc api 核实 DMT_Project.createProject，确认目标路径、名称和团队范围。使用 EDMT_ProjectFileFormat.EPRJ3，记录返回 UUID。调用 openProject(uuid)，检查布尔值。每次变更工程树后用 waitForReady(uuid, 60000) 等待并读回。已有工程跳过创建。
+2. 缺原理图时用 DMT_Schematic.createSchematic，再用 getSchematicInfo 看是否自带图页，仅在缺页时 createSchematicPage。需要 PCB 时检查已有板的关联，确实缺失再用 DMT_Pcb.createPcb 和 DMT_Board.createBoard 关联原理图和 PCB。不可重复建板。每次调用前检查当前工程，记录每个返回 ID 和实际所属关系。
+3. 激活目标图页。Source 操作显式传 projectId、schematicName、pageName，均从已匹配的工程树提取。按功能分区，主信号流向一致，电源与回流成对。为多单元符号逐单元排布，共享电源脚要有归属，BOM 按物理位号去重。若接口不能指定所需单元，停止该器件写入。
+4. 宿主按已核签名生成小批 JS。下面示例仅用于尚未放置的单个普通器件，调用前已验证工程、页和位号唯一性。ctx 是上述三字段，part 为已核实库身份和姿态。返回 ID 立即存入检查点。器件添加成功后即使引脚读取失败也不得直接重放。
+
+~~~js
+const {ctx, part} = __CLI__.args;
+const {libraryUuid, name, designator, x, y, rotation, mirror} = part;
+const placed = await eda.sch_SourcePrimitiveComponent.add({
+    ...ctx, libraryUuid, name, designator, x, y, rotation, mirror
+});
+if (!placed?.ok || !placed.value?.primitiveId) throw new Error("Placement not confirmed");
+const primitiveId = placed.value.primitiveId;
+const pins = await eda.sch_SourcePin.getGeometry({...ctx, primitiveId});
+return {primitiveId, pins};
+~~~
+
+5. 校验 pins.ok 和逐脚实际锚点，再通过 SCH_SourcePrimitiveWire.add 传入上下文、折线 line（连续 x,y 数对）和目标 net。核对每次返回。分支按真实交点接入，避免无意义的交叉、重复主干和伪结点。冲突时仅在同一已连通分支重选标签锚点，禁止隐藏文字或挪到别网。独立验证 NC、极性、总线位序和跨页网名。
+6. 对本地 Source 写入用 eda.sch_SourceDocument.waitForPersistReady({projectId,timeoutMs:60000}) 核实落盘。PERSIST_TIMEOUT 仅可重试等待，PERSIST_FAILED 停止。读画布前用 eda.sch_Document.waitForAllDocsConsistent({timeoutMs:60000})，要求 ok 且未超时。执行 eda.sch_Document.save() 检查 true，再复核两道屏障。按 CLI 约定运行 check.js。
+7. 用 SCH_ManufactureData 的 getNetlistFile、getBomFile、getPngFile 取回并按 08 方法保存。将网表规范成每网位号与引脚号集合，逐网比较预期，单列重复焊盘、隐式电源和 NC。通过图像核对标签、引脚名、位号、交点及裁切。逻辑错误退 02 或 03，绘图问题在本阶段修复。
+
+**输出** 工程及页身份、对象 ID 表、原生网表、BOM、图像和检查记录。
+
+**验收** 同版可重读，严格原理图 DRC 通过，端点无增删和错接，BOM 与预期一致，无未处理的可读性或电气问题。原生检查不能证明电路功能。
