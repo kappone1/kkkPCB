@@ -74,3 +74,30 @@ class Assignment(unittest.TestCase):
                        [(*board[0][:-1], "D"), *board[1:]]):
             with self.assertRaisesRegex(ValueError, "pad"):
                 check_pads(board, change)
+
+    def test_byte_and_clock_must_follow_group(self):
+        for key in ("A1", "A2", "A3"):
+            self.pins[key].update(byte="lo", clock="rising")
+        self.bus["s"]["group"] = "word"
+        self.assertEqual(allocate(*self.args)["signals"]["s"], "A3")
+        for field in ("byte", "clock"):
+            original = self.pins["A3"][field]
+            self.pins["A3"][field] = "other"
+            with self.assertRaisesRegex(ValueError, "conflict"):
+                allocate(*self.args)
+            self.pins["A3"][field] = original
+
+    def test_endpoint_binding_and_power_unit(self):
+        from astraeda.scripts.groups.pins import bind
+        solution = allocate(*self.args)
+        pads = {"A1": ["a"], "A2": ["b"], "A3": ["c"]}
+        supply = [("U4", "PWR", "C7", "s1", "VIO")]
+        rows = bind("U4", self.pins, self.bus, solution, pads, supply)
+        check_pads(rows, rows)
+        with self.assertRaisesRegex(ValueError, "pad"):
+            check_pads(rows, [r for r in rows if r[1] != "PWR"])
+        with self.assertRaisesRegex(ValueError, "pad"):
+            check_pads(rows, [(r, u, n, p, "clockP" if n == "A2" else net)
+                              for r, u, n, p, net in rows])
+        with self.assertRaisesRegex(ValueError, "map"):
+            bind("U4", self.pins, self.bus, solution, {}, supply)

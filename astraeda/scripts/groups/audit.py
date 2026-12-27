@@ -169,3 +169,24 @@ def compare_group(positive, negative, data, *, pair_limit=None, group_limit=None
                 relative=relative, group_ok=verdict(list(relative.values()), group_limit),
                 relative_ps=timing, timing_ok=verdict(list(timing.values()), budget_ps),
                 impedance=None, return_path=None, coupling=None)
+
+
+def native_objects(snapshot, order, unit, scale):
+    """Decode the supported line/through-via subset of read_batch.js without rounding."""
+    stack = snapshot["stack"]
+    ids = [r["layerId"] for r in stack["layers"] if r["kind"] == "copper"]
+    if not unit or stack["unit"] != unit or ids != list(order) or not ids:
+        raise ValueError("unexpected stack or unit")
+
+    def point(row, prefix):
+        return tuple(ticks(row[prefix+axis], scale) for axis in ("X", "Y"))
+
+    objects = [Copper(r["Net"], r["Layer"], point(r, "Start"), point(r, "End"),
+                      ticks(r["LineWidth"], scale)) for r in snapshot["lines"]]
+    for row in snapshot["vias"]:
+        if type(row["ViaType"]) is not int or row["ViaType"] != 0:
+            raise ValueError("unverified via span")
+        objects.append(Via(row["Net"], point(row, ""), (ids[0], ids[-1]),
+                           ticks(row["HoleDiameter"], scale), ticks(row["Diameter"], scale)))
+    _key(order, objects)
+    return objects

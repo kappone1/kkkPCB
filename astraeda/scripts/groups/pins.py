@@ -30,6 +30,8 @@ def allocate(part, pins, signals, *, exclusions=(), budget=10000):
             raise ValueError(f"missing pair: {key}")
         choices[key] = []
         for number, p in pins.items():
+            if not all(isinstance(p[k], (tuple, list, set)) for k in ("functions", "directions")):
+                raise ValueError(f"unresolved capabilities: {number}")
             if (p.get("reserved", False) or not p.get("unit") or
                     s.get("lock", number) != number or p["bank"] != s["bank"] or
                     s["function"] not in p["functions"] or s["direction"] not in p["directions"]):
@@ -54,6 +56,11 @@ def allocate(part, pins, signals, *, exclusions=(), budget=10000):
             t = signals[other]
             if s["net"] != t["net"] or frozenset((s.get("mode"), t.get("mode"))) not in exclusive:
                 return False
+        if s.get("group"):
+            for mate, chosen in assignment.items():
+                if signals[mate].get("group") == s["group"]:
+                    if any(p.get(field) != pins[chosen].get(field) for field in ("bank", "byte", "clock")):
+                        return False
         if s.get("pair"):
             for mate in pairs[s["pair"]]:
                 if mate in assignment and pins[assignment[mate]]["pair"] != p["pair"]:
@@ -104,3 +111,24 @@ def check_pads(expected, actual):
     a, b = rows(expected), rows(actual)
     if a != b:
         raise ValueError(f"pad mismatch: missing {list(a-b)[:1]}, extra {list(b-a)[:1]}")
+
+
+def bind(ref, pins, signals, allocation, pad_ids, fixed):
+    """Freeze mapped I/O plus independently specified power and other fixed pads."""
+    rows = list(fixed)
+    forward, reverse = allocation["signals"], allocation["pins"]
+    if set(forward) != set(signals) or set(reverse) != set(pins):
+        raise ValueError("incomplete pin map")
+    if Counter((key, n) for n, keys in reverse.items() for key in keys) != Counter(forward.items()):
+        raise ValueError("inconsistent reverse map")
+    for number, keys in reverse.items():
+        if not keys:
+            continue
+        nets = {signals[k]["net"] for k in keys}
+        ids = pad_ids.get(number)
+        if len(nets) != 1 or not ids or not isinstance(ids, (list, tuple)):
+            raise ValueError(f"unresolved pad map: {number}")
+        net = nets.pop()
+        rows.extend((ref, pins[number]["unit"], number, identity, net) for identity in ids)
+    check_pads(rows, rows)
+    return rows

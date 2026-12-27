@@ -81,3 +81,17 @@ class Readback(unittest.TestCase):
         for raw in (0.000001, "99.99970000000002", float("inf"), True):
             with self.assertRaises(ValueError):
                 ticks(raw, 10000)
+
+    def test_native_objects(self):
+        from astraeda.scripts.groups.audit import native_objects
+        d = dict(stack=dict(unit="mil", layers=[dict(kind="copper", layerId=i)
+                                                for i in self.order]),
+                 lines=[dict(Net="S", Layer=1, StartX=0, StartY=0, EndX=1, EndY=0, LineWidth=.05)],
+                 vias=[dict(Net="S", X=1, Y=0, Diameter=.07, HoleDiameter=.03, ViaType=0)])
+        self.assertEqual(native_objects(d, self.order, "mil", 100), [self.line, self.via])
+        for order, unit in [(self.order, "mm"), ((1, 2), "mil")]:
+            with self.assertRaisesRegex(ValueError, "stack"):
+                native_objects(d, order, unit, 100)
+        d["vias"][0]["ViaType"] = 1
+        with self.assertRaisesRegex(ValueError, "span"):
+            native_objects(d, self.order, "mil", 100)
