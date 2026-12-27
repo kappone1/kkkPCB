@@ -9,7 +9,7 @@ class Assignment(unittest.TestCase):
                          banks={"A": 1800, "B": 3300})
         self.pins = {
             k: dict(bank=bank, unit="IO", functions=["io", "clk"] if k == "A1" else ["io"],
-                    directions=["out"], pair=pair, polarity=sign)
+                    directions=["out"], pair=pair, polarity=sign, byte="lane0", clock="sync0")
             for k, bank, pair, sign in [("A1", "A", "L", "+"), ("A2", "A", "L", "-"),
                                         ("B1", "B", "R", "+"), ("B2", "B", "R", "-"),
                                         ("A3", "A", "", "")]}
@@ -86,6 +86,23 @@ class Assignment(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflict"):
                 allocate(*self.args)
             self.pins["A3"][field] = original
+
+    def test_group_evidence_must_be_present(self):
+        for field in ("byte", "clock"):
+            with self.subTest(field=field):
+                for name in ("A1", "A2"):
+                    self.pins[name].update(byte="lane0", clock="sync0")
+                    del self.pins[name][field]
+                with self.assertRaisesRegex(ValueError, "no candidate"):
+                    allocate(*self.args)
+
+    def test_package_identity_precedes_pad_count(self):
+        from astraeda.scripts.groups.pins import check_device
+        observed = dict(order=self.part["order"], package=self.part["package"])
+        check_device(self.part, observed)
+        for field in ("order", "package"):
+            with self.assertRaisesRegex(ValueError, field):
+                check_device(self.part, {**observed, field: "different"})
 
     def test_endpoint_binding_and_power_unit(self):
         from astraeda.scripts.groups.pins import bind

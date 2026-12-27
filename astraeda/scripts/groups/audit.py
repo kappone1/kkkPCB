@@ -92,13 +92,30 @@ def measure(order, copper, net, start, end, z):
 
     for i, line in enumerate(traces):
         for other in traces[:i]:
-            if (not {line.a, line.b} & {other.a, other.b} and
-                    not clear(line, other, 0, equality=False)):
-                raise ValueError("ambiguous branch or overlap")
+            if line.layer != other.layer:
+                continue
+            shared = {line.a, line.b} & {other.a, other.b}
+            if not shared:
+                if not clear(line, other, 0, equality=False):
+                    raise ValueError("ambiguous branch or overlap")
+                continue
+            x, y = next(iter(shared))
+            (a, b), (c, d) = [(t.b if t.a == (x, y) else t.a) for t in (line, other)]
+            if ((a-x)*(d-y) == (b-y)*(c-x) and (a-x)*(c-x)+(b-y)*(d-y) > 0):
+                raise ValueError("overlap at trace junction")
         connect((line.layer, *line.a), (line.layer, *line.b), dist(line.a, line.b))
 
+    barrels = []
     for via in holes:
         lo, hi = sorted(order.index(l) for l in via.span)
+        for layer in order[lo:hi+1]:
+            disk = Copper(net, layer, via.at, via.at, via.diameter, "hole")
+            if any(not clear(disk, b, 0, equality=False) for b in barrels):
+                raise ValueError("overlapping via barrels")
+            barrels.append(disk)
+            if any(via.at not in (t.a, t.b) and not clear(disk, t, 0, equality=False)
+                   for t in traces):
+                raise ValueError("ambiguous via contact")
         contacts = [node for node in graph if node[1:] == via.at and lo <= order.index(node[0]) <= hi]
         if len(contacts) != 2 or contacts[0][0] == contacts[1][0]:
             raise ValueError("ambiguous via branch")

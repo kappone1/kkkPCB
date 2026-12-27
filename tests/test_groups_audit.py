@@ -39,6 +39,19 @@ class Readback(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "branch"):
             measure(self.order, [self.line, spur], "S", (1, 0, 0), (1, 100, 0), {})
 
+    def test_backtrack_is_not_extra_length(self):
+        back = Copper("S", 1, (100, 0), (60, 0), 5)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            measure(self.order, [self.line, back], "S", (1, 0, 0), (1, 60, 0), {})
+
+    def test_barrel_touches_unrelated_run(self):
+        # One continuous chain on paper, with a through barrel on the middle segment.
+        path = [self.line, self.via, Copper("S", 2, (100, 0), (150, 0), 5),
+                Via("S", (150, 0), (1, 2), 3, 7),
+                Copper("S", 22, (150, 0), (40, 0), 5)]
+        with self.assertRaisesRegex(ValueError, "via"):
+            measure(self.order, path, "S", (1, 0, 0), (22, 40, 0), {})
+
     def test_effective_via_length(self):
         tail = Copper("S", 37, (100, 0), (160, 0), 5)
         args = self.order, [self.line, self.via, tail], "S", (1, 0, 0), (37, 160, 0)

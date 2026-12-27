@@ -2,6 +2,14 @@
 from collections import Counter, defaultdict
 
 
+def check_device(expected, actual):
+    """Compare exact ordering and package IDs from independently resolved sources."""
+    for field in ("order", "package"):
+        value = expected.get(field)
+        if not isinstance(value, str) or not value.strip() or actual.get(field) != value:
+            raise ValueError(f"unconfirmed {field}")
+
+
 def allocate(part, pins, signals, *, exclusions=(), budget=10000):
     """Return both sides of a feasible assignment, or fail without a partial map.
 
@@ -36,7 +44,10 @@ def allocate(part, pins, signals, *, exclusions=(), budget=10000):
                     s.get("lock", number) != number or p["bank"] != s["bank"] or
                     s["function"] not in p["functions"] or s["direction"] not in p["directions"]):
                 continue
-            if any(s.get(k) and s[k] != p.get(k) for k in ("byte", "clock", "unit")):
+            if s.get("group") and any(p.get(k) is None or not str(p[k]).strip()
+                                      for k in ("byte", "clock")):
+                continue
+            if any(k in s and s[k] != p.get(k) for k in ("byte", "clock", "unit")):
                 continue
             if s.get("pair") and (not p.get("pair") or p.get("polarity") != s.get("polarity")):
                 continue

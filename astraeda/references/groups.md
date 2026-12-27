@@ -9,15 +9,16 @@
 [引脚工具](../scripts/groups/pins.py)每次处理一个封装。先冻结独立的候选映射。
 
 - part 传 order、package、source 与 banks。banks 是电源域到整数毫伏的映射。pins 用实际脚号字符串作键，每脚登记 unit、bank、functions、directions。允许另设 reserved、pair、polarity、byte、clock。物理 pair 填厂商配对资源标识。未确认或预留的脚标为 reserved。
-- signals 按稳定信号 ID 记录 net、bank、mv、function、direction。可加 lock 指定物理脚、unit、mode、byte、clock。逻辑 pair 两支各带一个正负号 `+` 或 `-`，必须落到同一物理对。group 在这里专指必须同域、同字节、同采样时钟的子组。多字节总线拆成多个子组。未知分组限制先查资料，不能靠省略字段宣称厂商可用。
+- signals 按稳定信号 ID 记录 net、bank、mv、function、direction。可加 lock 指定物理脚、unit、mode、byte、clock。逻辑 pair 两支各带一个正负号 `+` 或 `-`，必须落到同一物理对。group 在这里专指必须同域、同字节、同采样时钟的子组。多字节总线拆成多个子组。声明 group 时必须提供候选脚的 byte 和 clock，只有极性约束时单独用 pair。未知分组限制先查资料，不能靠省略字段宣称厂商可用。
 - 同名跨域先消歧。不同模式共用一个焊盘要求同一电气网并提供逐对的互斥依据。搜索耗尽只报告未完成。分配结果还须用厂商工具独立确认。
 - pad_ids 从封装定义独立建立。每个逻辑脚对应实际物理焊盘标识列表。对重复焊盘先按局部几何或另一个可靠标识建立一一映射。固定供电单元和未参与分配的必需脚都要放入 fixed。每行形如 (位号, 绘图单元, 脚号, 实体焊盘标识, 网络)。NC 由宿主单独核查。真实图页逐单元复核，BOM 只计一次。不能用读回结果倒填预期。
 
 ~~~python
-from scripts.groups.pins import allocate, bind, check_pads
+from scripts.groups.pins import allocate, bind, check_device, check_pads
 
 solution = allocate(part, pins, signals, exclusions=mode_evidence, budget=search_limit)
 expected = bind(ref, pins, signals, solution, pad_ids, fixed)
+check_device(part, observed_part)  # 逐位号独立核对实装订货号和封装版本
 check_pads(expected, observed_rows)
 ~~~
 
