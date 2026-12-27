@@ -2,7 +2,9 @@
 
 面向嘉立创 EDA 专业版 CLI 的轻量硬件设计技能包。目标是在 Codex、WorkBuddy、ZCode 等宿主内，从自然语言需求生成可编辑工程，支持保留约束的增量改版和复验。
 
-**已接收 AstraEDA v0.1.0。** 将 [astraeda](astraeda/SKILL.md) 整个目录交给宿主，或显式指定其中的 SKILL.md。保留相对路径。已验证显式加载，自动发现和其他宿主待测。详见[独立实测](ProjectGuided/v010.md)。
+**当前开发版为 v0.2.1-dev。** 将 [astraeda](astraeda/SKILL.md) 整个目录交给宿主，或显式指定其中的 SKILL.md。保留相对路径。已验证显式加载，自动发现和其他宿主待测。详见[独立实测](ProjectGuided/v010.md)。
+
+[分组核查与复测](ProjectGuided/groups.md) 包含多域分配、邻脚出口、分批恢复、逐网铜核对及对内和组内的独立指标。
 
 ## 本地检查
 
