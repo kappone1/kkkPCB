@@ -2,4 +2,4 @@
 const env = eda.sys_Environment;
 const version = await env.getEditorCurrentVersion();
 if (!version || (await env.isClient()) !== true) throw new Error("Desktop editor unavailable");
-return { version, halfOffline: await env.isHalfOfflineMode(), probe: "astraeda-0.2.1-dev" };
+return { version, halfOffline: await env.isHalfOfflineMode(), probe: "astraeda-0.2.2-dev" };

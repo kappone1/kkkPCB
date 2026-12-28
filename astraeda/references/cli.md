@@ -24,7 +24,7 @@ $r = lceda-pro open --headless true | Out-String | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or !$r.ok -or !$r.value.sessionId) { throw 'open failed' }
 $s = $r.value.sessionId
 $probe = lceda-pro invoke --session $s --code-file scripts/probe.js | Out-String | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or !$probe.ok -or $probe.value.probe -ne 'astraeda-0.2.1-dev') { throw 'probe failed' }
+if ($LASTEXITCODE -ne 0 -or !$probe.ok -or $probe.value.probe -ne 'astraeda-0.2.2-dev') { throw 'probe failed' }
 $probe.value
 ~~~
 
