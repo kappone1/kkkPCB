@@ -1,3 +1,6 @@
 * text=auto
 *.py text eol=lf
 *.md text eol=lf
+
+# Preserve the exact bytes of the tested skill bundle across platforms.
+astraeda/** -text

@@ -30,3 +30,5 @@ description: 用嘉立创 EDA 专业版桌面 CLI（lceda-pro）把自然语言�
 |08|[制造](references/08-fab.md)|本地输出与清单|
 
 随包的 [探针](scripts/probe.js) 和 [文档核查](scripts/check.js) 均为编辑器函数体，不能直接用 Node 当程序运行。状态模板见 [state.json](state.json)。只需规划时跳过 CLI。用户要看效果时展示对应版本实际导出的图片，标明缺模与替代件。
+
+[可选工程核对工具](scripts/engineering.py) 使用 Python 3.12 标准库，按需运行。模型先独立给出需求、端点和物料，工具只负责校验，不可从实际板反向生成期望。严格检查、叠层权限、回路与制造核对必须分别取证。每次复验附相应阶段、规则、对象和实测值。

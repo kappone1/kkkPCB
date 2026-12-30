@@ -10,7 +10,7 @@ assert.equal(stages.length,8);
 assert(stages.every(s=>s.status==='pending'));
 new Body(read('scripts/probe.js'));
 const check=new Body('eda','__CLI__','EDMT_EditorDocumentType',read('scripts/check.js'));
-function run({kind='pcb',wrong,swap,drc=true,timeout,off,page={items:[],hasMore:false}}={}){
+function run({kind='pcb',wrong,swap,drc=true,timeout,off,readPage,page={items:[],hasMore:false}}={}){
  let count=0;
  const native={check:async(strict,ui,detail)=>{
    assert(strict && !ui);
@@ -21,7 +21,7 @@ function run({kind='pcb',wrong,swap,drc=true,timeout,off,page={items:[],hasMore:
   dmt_SelectControl:{getCurrentDocumentInfo:async()=>({
     parentProjectUuid:wrong?'other':'p',uuid:swap && ++count>1?'changed':'d',documentType:kind==='pcb'?3:1})},
   sch_Document:{waitForAllDocsConsistent:async()=>({ok:!timeout,timeout})},
-  pcb_Document:{getCalculatingRatlineStatus:async()=>off?'inactive':'active',getRatlines:async()=>page},
+  pcb_Document:{getCalculatingRatlineStatus:async()=>off?'inactive':'active',getRatlines:readPage|| (async()=>page)},
   sch_Drc:native,pcb_Drc:native
  };
  return check(eda,{args:{kind,projectId:'p',docId:'d'}},{PCB:3,SCHEMATIC_PAGE:1});
@@ -31,7 +31,7 @@ function run({kind='pcb',wrong,swap,drc=true,timeout,off,page={items:[],hasMore:
    assert.equal((await run({kind})).nativeClear,true);
    assert.equal((await run({kind,drc:false})).nativeClear,false);
  }
- assert.equal((await run({page:{items:[{}],hasMore:true}})).nativeClear,false);
+ assert.equal((await run({page:{items:[{}],hasMore:false}})).nativeClear,false);
  await assert.rejects(run({wrong:true}),/Target changed/);
  await assert.rejects(run({swap:true}),/Target changed/);
  await assert.rejects(run({off:true}),/disabled/);
@@ -66,3 +66,21 @@ async function testExport() {
  console.log('Directory exports, path and duplicate checks passed.');
 }
 testExport().catch(e=>{console.error(e);process.exitCode=1});
+
+
+// Multi-page checks must not silently accept incomplete counts or repeated cursors.
+async function pagination() {
+  let reads=0;
+  const pages = [{items:[{id:1}],hasMore:true,nextCursor:'p',total:2},
+                 {items:[{id:2}],hasMore:false,total:2}];
+  const all=await run({readPage:async opts=>{
+      assert.equal(opts.cursor,reads===0?undefined:'p');
+      return pages[reads++];
+  }});
+  assert.equal(all.airwires.total,2);
+  assert.equal(all.nativeClear,false);
+  await assert.rejects(run({readPage:async()=>({items:[1],hasMore:true,nextCursor:'p'})}),/Incomplete/);
+  await assert.rejects(run({readPage:async()=>({items:[],hasMore:false,total:1})}),/Incomplete/);
+  console.log('Ratline pagination and cursor consistency passed.');
+}
+pagination().catch(e=>{console.error(e);process.exitCode=1});

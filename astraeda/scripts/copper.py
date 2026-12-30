@@ -1,0 +1,124 @@
+"""Independent centerline audit for simple boards. No inference from copper names alone."""
+from collections import defaultdict
+from heapq import heappush, heappop
+from math import dist
+if __package__:
+    from . import engineering as e
+else:
+    import engineering as e
+
+
+def route_metrics(spec, board):
+    nodes=e.validate(spec)
+    stack=board['stack']
+    e.check('06','units','stack','mil',stack['unit'])
+    copper=[x for x in stack['layers'] if x['kind']=='copper']
+    ids=[x['layerId'] for x in copper]
+    e.compare_stack(spec,ids)
+    allowed=[x['id'] for x in spec['stack'] if x['use']=='route']
+    z={}
+    depth=0
+    for row in stack['layers']:
+        if row['kind']=='copper':
+            z[row['layerId']]=depth+row['thickness']/2
+        if row['kind'] in ('dielectric','copper'):
+            depth+=row['thickness']
+    graph=defaultdict(list)
+    by_net=defaultdict(set)
+    ports={}
+    def point(net,layer,x,y):
+        v=(layer,x,y)
+        by_net[net].add(v)
+        return v
+    def connect(net,u,v):
+        length=dist((*u[1:],z[u[0]]),(*v[1:],z[v[0]]))
+        graph[net,u].append((length,v))
+        graph[net,v].append((length,u))
+    def vertical(item):
+        v=[point(item['Net'],l,item['X'],item['Y']) for l in ids]
+        for i,j in zip(v,v[1:]):
+            connect(item['Net'],i,j)
+        return v[0]
+    pads=[]
+    for ref,c in board['items'].items():
+        for p in c['pads']:
+            name=ref+'.'+str(p['PadNumber'])
+            pads.append((name,p['Net']))
+            e.check('06','unique-pad-supported',name,False,name in ports)
+            if p['Layer']==12:
+                e.check('06','plated',name,True,p['Metallization'])
+                ports[name]=vertical(p)
+            else:
+                ports[name]=point(p['Net'],p['Layer'],p['X'],p['Y'])
+    e.endpoints(spec,pads,'06',True)
+    for via in board['vias']:
+        e.check('06','through-via',via['PrimitiveId'],0,via['ViaType'])
+        vertical(via)
+    total=0
+    for line in board['lines']:
+        net,l=line['Net'],line['Layer']
+        e.check('06','layer-permission',(net,line['PrimitiveId']),True,l in allowed)
+        e.check('06','finite-width',line['PrimitiveId'],True,line['LineWidth']>0)
+        u=point(net,l,line['StartX'],line['StartY'])
+        v=point(net,l,line['EndX'],line['EndY'])
+        total+=dist(u,v)
+        connect(net,u,v)
+    # EDA rounds native pad coordinates to 0.1 mil. Only bridge sub-resolution
+    # endpoints on the same layer, far below the smallest observed track width.
+    for net,points in by_net.items():
+        for u in points:
+            for v in points:
+                if u<v and u[0]==v[0] and dist(u,v)<=0.11:
+                    connect(net,u,v)
+
+    def length(a,b):
+        net=nodes[a]
+        e.check('06','path-net',b,net,nodes[b])
+        q=[(0,ports[a])]
+        seen=set()
+        while q:
+            cost,u=heappop(q)
+            if u in seen:
+                continue
+            if u==ports[b]:
+                return cost
+            seen.add(u)
+            for d,v in graph[net,u]:
+                if v not in seen:
+                    heappush(q,(cost+d,v))
+        raise e.Difference('06','trace-path',a+' -> '+b,net,'not proven')
+
+    paths={}
+    for net in set(nodes.values()):
+        pins=[pin for pin in nodes if nodes[pin]==net]
+        for dst in pins[1:]:
+            paths[pins[0]+' -> '+dst]=length(pins[0],dst)
+    rails={}
+    for rail in spec['rails']:
+        for supply,ret in rail['loads']:
+            rails[supply]=[length(rail['source'],supply),length(ret,rail['returnPin'])]
+    loops={u:[length(a,u),length(v,b)] for a,b,u,v in spec['couplings']}
+    pairs=[]
+    for pair in spec['pairs']:
+        a,b=[length(*pair[k]) for k in ['positive','negative']]
+        delta=abs(a-b)*.0254
+        e.check('06','length-delta-mm',pair['positive'],True,delta<=pair['max_delta_mm'])
+        pairs.append(dict(positive_mil=a,negative_mil=b,delta_mm=delta))
+    return dict(paths_mil=paths,supply_return_mil=rails,loops_mil=loops,pairs=pairs,
+                worst_loop_mil=max((sum(x) for x in loops.values()),default=0),
+                length_mil=total,vias=len(board['vias']))
+
+
+def audit(spec, board):
+    e.check('06','native','strict',True,board['clear'])
+    e.check('06','detail','failed',0,board['detail']['failedItems'])
+    e.check('06','detail','count',0,board['detail']['totalCount'])
+    e.check('06','ratlines','all',[],board['air'])
+    frames={f['PrimitiveId']:f for f in board['frames']}
+    e.check('06','pour-layers','board',sorted(spec['pours']),sorted(f['Layer'] for f in frames.values()))
+    for key,f in frames.items():
+        e.check('06','plane-domain',key,spec['copper'],f['Net'])
+        e.check('06','plane-filled',key,True,any(x['fill'] and x['path'] for a in board['areas']
+                if a['PourPrimitiveId']==key and a['Layer']==f['Layer'] for x in a['fills']))
+    return route_metrics(spec,board)
+
