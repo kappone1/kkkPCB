@@ -8,6 +8,50 @@ else:
     import engineering as e
 
 
+def _crossings(spans):
+    """Interior intersections on one copper layer and net. No endpoint snapping."""
+    from fractions import Fraction
+
+    def side(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+
+    boxes=[]
+    for i,(a,b) in enumerate(spans):
+        left,right=sorted((a[1],b[1]))
+        low,high=sorted((a[2],b[2]))
+        boxes.append((left,right,low,high,i))
+    cuts=defaultdict(set)
+    exact={}
+    def coords(p):
+        if p not in exact:
+            exact[p]=(Fraction(p[1]),Fraction(p[2]))
+        return exact[p]
+
+    active=[]
+    for left,right,low,high,i in sorted(boxes):
+        u,v=spans[i]
+        active=[box for box in active if box[0]>=left]
+        for _,bottom,top,j in active:
+            if high<bottom or low>top:
+                continue
+            r,s=spans[j]
+            if u in (r,s) or v in (r,s):
+                continue
+            # Test strict straddling with the exact supplied binary values.
+            a,b,c,d=map(coords,(u,v,r,s))
+            if side(a,b,c)*side(a,b,d)>=0:
+                continue
+            first,last=side(c,d,a),side(c,d,b)
+            if first*last>=0:
+                continue
+            t=first/(first-last)
+            p=(u[0],float(a[0]+t*(b[0]-a[0])),float(a[1]+t*(b[1]-a[1])))
+            cuts[i].add(p)
+            cuts[j].add(p)
+        active.append((right,low,high,i))
+    return cuts
+
+
 def route_metrics(spec, board):
     nodes=e.validate(spec)
     stack=board['stack']
@@ -68,7 +112,8 @@ def route_metrics(spec, board):
     # Cut the measurement graph only. Keep raw segment counts and length.
     for (net,layer),spans in runs.items():
         points=[p for p in by_net[net] if p[0]==layer]
-        for u,v in spans:
+        cuts=_crossings(spans)
+        for i,(u,v) in enumerate(spans):
             middle=[]
             dx,dy=v[1]-u[1],v[2]-u[2]
             size=dx*dx+dy*dy
@@ -81,8 +126,13 @@ def route_metrics(spec, board):
                 along=x*dx+y*dy
                 if 0<along<size and abs(x*dy-y*dx)<=fuzz:
                     middle.append((along,p))
+            # Virtual nodes belong only to their participating spans, never
+            # to the endpoint rounding pass below.
+            for p in cuts.get(i,()):
+                along=(p[1]-u[1])*dx+(p[2]-u[2])*dy
+                middle.append((along,p))
             last=u
-            for _,p in sorted(middle):
+            for _,p in sorted(set(middle)):
                 connect(net,last,p)
                 last=p
             connect(net,last,v)
