@@ -1,7 +1,7 @@
 """Independent centerline audit for simple boards. No inference from copper names alone."""
 from collections import defaultdict
 from heapq import heappush, heappop
-from math import dist
+from math import dist, ulp
 if __package__:
     from . import engineering as e
 else:
@@ -54,6 +54,7 @@ def route_metrics(spec, board):
     for via in board['vias']:
         e.check('06','through-via',via['PrimitiveId'],0,via['ViaType'])
         vertical(via)
+    runs=defaultdict(list)
     total=0
     for line in board['lines']:
         net,l=line['Net'],line['Layer']
@@ -62,7 +63,29 @@ def route_metrics(spec, board):
         u=point(net,l,line['StartX'],line['StartY'])
         v=point(net,l,line['EndX'],line['EndY'])
         total+=dist(u,v)
-        connect(net,u,v)
+        runs[net,l].append((u,v))
+
+    # Cut the measurement graph only. Keep raw segment counts and length.
+    for (net,layer),spans in runs.items():
+        points=[p for p in by_net[net] if p[0]==layer]
+        for u,v in spans:
+            middle=[]
+            dx,dy=v[1]-u[1],v[2]-u[2]
+            size=dx*dx+dy*dy
+            scale=max(abs(x) for x in (*u[1:],*v[1:]))
+            fuzz=8*ulp(scale)*dist(u,v)
+            for p in points:
+                if p==u or p==v:
+                    continue
+                x,y=p[1]-u[1],p[2]-u[2]
+                along=x*dx+y*dy
+                if 0<along<size and abs(x*dy-y*dx)<=fuzz:
+                    middle.append((along,p))
+            last=u
+            for _,p in sorted(middle):
+                connect(net,last,p)
+                last=p
+            connect(net,last,v)
     # EDA rounds native pad coordinates to 0.1 mil. Only bridge sub-resolution
     # endpoints on the same layer, far below the smallest observed track width.
     for net,points in by_net.items():
