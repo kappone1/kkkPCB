@@ -335,10 +335,120 @@ def trials(candidates):
                        for other in viable.values())]
 
 
+def _silk_docs(raw):
+    """Resolve latest records by document and object identity, including tombstones."""
+    docs={}
+    current=None
+    for line in raw.decode('utf-8-sig').splitlines():
+        if not line.strip():
+            continue
+        header,body=line.split('||',1)
+        h=json.loads(header)
+        body=body.strip()
+        if body in ('','|'):
+            row=None
+        else:
+            row,end=json.JSONDecoder().raw_decode(body)
+            if body[end:] not in ('','|'):
+                raise ValueError('unexpected PCB source tail')
+        if h['type']=='DOCHEAD':
+            key=row['docType'],row['uuid']
+            if key in docs:
+                raise ValueError('ambiguous PCB document')
+            current=docs[key]={}
+        elif current is not None:
+            key=h['type'],h['id']
+            if row is None:
+                current.pop(key,None)
+            else:
+                current[key]=row
+    board,=[data for (typ,_),data in docs.items() if typ=='PCB']
+    return board,{uid:data for (typ,uid),data in docs.items() if typ=='FOOTPRINT'}
+
+
+def _stroke(kind,row):
+    if row.get('layerId')!=3 or row.get('display') is False:
+        return False
+    width=row.get('width')
+    if type(width) not in (float,int) or not isfinite(width) or width<=0:
+        return False
+    path=row.get('path')
+    if kind=='POLY' and isinstance(path,list) and len(path)>=5:
+        # Report geometry for inspection, not automatic approval of its shape.
+        if path[0]=='R':
+            return all(type(t) in (float,int) and isfinite(t) and t!=0 for t in path[3:5])
+        if not all(type(t) in (float,int) and isfinite(t) for t in path[:2]):
+            return False
+        return any(x in ('ARC','L') for x in path[2:]) and path[:2]!=path[-2:] or (
+            'L' in path and len(path)>=7 and path[:2]!=path[3:5])
+    if kind=='LINE':
+        a,b,c,d=(row[k] for k in ('startX','startY','endX','endY'))
+        return (a,b)!=(c,d) and all(type(t) in (int,float) and isfinite(t) for t in (a,b,c,d))
+    return False
+
+
+def silk_inventory(raw):
+    board,footprints=_silk_docs(raw)
+    layers={v['layerType']:v for (t,_),v in board.items() if t=='LAYER'}
+    attrs={}
+    issues=[]
+    rows=[]
+    def flag(rule,obj):
+        issues.append(dict(stage='05',rule=rule,object=obj))
+    for (t,_),v in board.items():
+        if t=='ATTR' and v['key'] in ('Designator','Footprint'):
+            group=attrs.setdefault(v['parentId'],{})
+            if v['key'] in group:
+                flag('silk-ambiguous',v['parentId'])
+            group[v['key']]=v
+    for (t,i),v in board.items():
+        if t!='COMPONENT':
+            continue
+        group=attrs.get(i,{})
+        label=group.get('Designator',{})
+        ref=label.get('value') or i
+        side=v.get('layerId')
+        if type(side) is not int or side not in (1,2):
+            flag('silk-side',ref)
+            continue
+        layer=layers.get('TOP_SILK' if side==1 else 'BOT_SILK',{})
+        if layer.get('use') is not True or layer.get('show') is not True:
+            flag('silk-layer',ref)
+        if v.get('footprintPrimitives') is not True:
+            flag('silk-hidden',ref)
+        if not label.get('value') or label.get('valueVisible') is not True or label.get('layerId')!=side+2:
+            flag('silk-ref',ref)
+        fid=group.get('Footprint',{}).get('value')
+        lib=footprints.get(fid)
+        if not lib:
+            flag('silk-footprint',ref)
+        # The library is in local top orientation. Verify the actual placement
+        # face and mirrored rendering separately after opening the board.
+        count=sum(_stroke(k,obj) for (k,_),obj in (lib or {}).items())
+        if not count:
+            flag('silk-outline',ref)
+        rows.append(dict(ref=ref,component=i,side=side,footprint=fid,strokes=count))
+    if not rows:
+        flag('silk-empty','pcb')
+    for ref,n in Counter(r['ref'] for r in rows).items():
+        if n>1:
+            flag('silk-ambiguous',ref)
+    return dict(status='review' if issues else 'inspect',approved=False,issues=issues,
+                checked=len(rows),components=rows,source=hashlib.sha256(raw).hexdigest())
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input',type=Path)
+    parser.add_argument('--silk',action='store_true',help='inspect native PCB footprint outlines')
     args=parser.parse_args()
+    if args.silk:
+        try:
+            report=silk_inventory(args.input.read_bytes())
+        except (OSError,KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError,RecursionError):
+            report=dict(status='unverified',approved=False,issues=[dict(stage='05',rule='silk-source')])
+        print(json.dumps(report,ensure_ascii=True,allow_nan=False))
+        return 0 if report['status']=='inspect' else 2
     try:
         packet=json.loads(args.input.read_text(encoding='utf-8-sig'))
         template=Path(__file__).resolve().parents[1]/'state.json'
