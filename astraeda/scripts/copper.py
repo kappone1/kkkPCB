@@ -104,7 +104,15 @@ def route_metrics(spec, board):
         delta=abs(a-b)*.0254
         e.check('06','length-delta-mm',pair['positive'],True,delta<=pair['max_delta_mm'])
         pairs.append(dict(positive_mil=a,negative_mil=b,delta_mm=delta))
-    return dict(paths_mil=paths,supply_return_mil=rails,loops_mil=loops,pairs=pairs,
+    bindings = {}
+    spacing = {}
+    for supply, ret, cap, ground in spec['couplings']:
+        if cap in bindings:
+            raise ValueError('ambiguous coupling')
+        bindings[cap] = [supply, ret, cap, ground]
+        spacing[cap] = dist(ports[supply][1:], ports[cap][1:])
+    return dict(segments=len(board['lines']), spacing_mil=spacing, loop_pins=bindings,
+                paths_mil=paths,supply_return_mil=rails,loops_mil=loops,pairs=pairs,
                 worst_loop_mil=max((sum(x) for x in loops.values()),default=0),
                 length_mil=total,vias=len(board['vias']))
 

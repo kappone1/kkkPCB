@@ -128,17 +128,111 @@ def verify_bundle(current, manifest, files):
     check('08','file-hashes','bundle',manifest.get('files'),files)
 
 
+def _trial_costs(row):
+    """Flat cost vector with typed counts, endpoint-bound planar and routed lengths."""
+    def length(v):
+        if type(v) not in (float, int) or not isfinite(v) or v < 0:
+            raise ValueError('invalid measured length')
+        return v
+
+    def count(v):
+        if type(v) is not int or v < 0:
+            raise ValueError('invalid feature count')
+        return v
+
+    legs = row.get('loops_mil')
+    spacing = row.get('spacing_mil')
+    pins = row.get('loop_pins')
+    if not all(type(m) is dict for m in (legs, spacing, pins)):
+        raise ValueError('missing loop evidence; remeasure all trials')
+    if legs.keys() != spacing.keys() or legs.keys() != pins.keys():
+        raise ValueError('incomplete coupling keys')
+    costs = {'length_mil': length(row['length_mil']), 'segments': count(row.get('segments')),
+             'vias': count(row['vias'])}
+    peak = 0
+    for key, pair in legs.items():
+        binding = pins[key]
+        if (type(key) is not str or not isinstance(binding, (list, tuple)) or len(binding) != 4
+                or not all(type(p) is str and p.strip() for p in binding)
+                or binding[2] != key or len(set(binding)) != 4):
+            raise ValueError('invalid coupling identity')
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError('invalid pair')
+        positive, back = map(length, pair)
+        gap = length(spacing[key])
+        if gap > positive + 1e-6:
+            raise ValueError('inconsistent power path')
+        peak = max(peak, positive + back)
+        for metric, value in (('spacing', gap), ('supply', positive), ('return', back)):
+            costs[(tuple(binding), metric)] = value
+    if abs(length(row['worst_loop_mil']) - peak) > 1e-6:
+        raise ValueError('loop aggregate mismatch')
+    return costs
+
+
+def trial_changes(base, trial):
+    """A negative delta is a gain. Counts have no tolerance."""
+    a, b = _trial_costs(base), _trial_costs(trial)
+    if a.keys() != b.keys():
+        raise ValueError('changed coupling identity')
+    changes = []
+    for key in a:
+        delta = b[key] - a[key]
+        if abs(delta) <= 1e-6:
+            continue
+        pins, name = key if isinstance(key, tuple) else ((), key)
+        changes.append(dict(pins=list(pins), metric=name, before=a[key], after=b[key],
+                            unit='count' if name in ('segments','vias') else 'mil',
+                            delta=delta))
+    return changes
+
+
 def choose(rows):
-    valid = [r for r in rows if r['valid'] is True]
-    if not valid:
-        raise ValueError('No eligible trials')
+    """Keep the frozen first row unless a fully measured alternative dominates."""
+    rows = list(rows)
+    if not rows or any(not isinstance(r.get('conditions'), str) or not r['conditions'].strip()
+                       for r in rows):
+        raise ValueError('missing trial conditions')
     check('05','conditions','trials',1,len({r['conditions'] for r in rows}))
-    def key(r):
-        order=('critical_open','open','violations','worst_loop_mil','vias','length_mil')
-        for k in order:
-            check('05','metric',k,True,isinstance(r[k],(float,int)) and isfinite(r[k]) and r[k]>=0)
-        return tuple(r[k] for k in order)
-    return min(valid,key=key)
+    eligible = []
+    for r in rows:
+        if r.get('valid') is not True:
+            continue
+        hard = [r[k] for k in ('critical_open', 'open', 'violations')]
+        if any(type(v) is not int or v < 0 for v in hard):
+            raise ValueError('invalid hard counts')
+        if not any(hard):
+            eligible.append(r)
+    if not eligible:
+        raise ValueError('no clear trial')
+    if eligible[0] is not rows[0]:
+        raise ValueError('unusable control; resolve hard errors before optimizing')
+    base = rows[0]
+    if len(eligible) == 1:
+        return base
+    if not any('loops_mil' in r or 'segments' in r for r in eligible):
+        # Older summary-only packets can break a tie by keeping the control only.
+        fields = ('worst_loop_mil','vias','length_mil')
+        if all(all(type(r[k]) in (int,float) and isfinite(r[k]) and r[k] >= 0
+                   and r[k] == base[k] for k in fields) for r in eligible):
+            return base
+        raise ValueError('summary only; remeasure all trials')
+    safe, mixed = [], []
+    for index, row in enumerate(eligible[1:], 1):
+        changes = trial_changes(base, row)
+        gain = any(c['delta'] < 0 for c in changes)
+        loss = any(c['delta'] > 0 for c in changes)
+        if gain and not loss:
+            safe.append(row)
+        elif gain and loss:
+            mixed.append(dict(trial=row.get('name', index), changes=changes))
+    if safe:
+        return min(safe, key=lambda r: (r['worst_loop_mil'], r['vias'],
+                                        r['length_mil'], r['segments']))
+    if mixed:
+        raise Difference('05', 'loop-tradeoff', mixed[0]['trial'], 'review protected costs',
+                         dict(changes=mixed[0]['changes'], alternatives=mixed[1:]))
+    return base
 
 
 def protected(board, target):
