@@ -60,13 +60,27 @@ def route_metrics(spec, board):
     ids=[x['layerId'] for x in copper]
     e.compare_stack(spec,ids)
     allowed=[x['id'] for x in spec['stack'] if x['use']=='route']
+    from math import isfinite
     z={}
     depth=0
+    gaps=[]
+    insulated=False
     for row in stack['layers']:
+        if row['kind'] not in ('dielectric','copper'):
+            continue
+        t=row.get('thickness')
+        e.check('06','thickness',row.get('layerId',row['kind']),True,
+                type(t) in (int,float) and isfinite(t) and t>0)
         if row['kind']=='copper':
-            z[row['layerId']]=depth+row['thickness']/2
-        if row['kind'] in ('dielectric','copper'):
-            depth+=row['thickness']
+            if z and not insulated:
+                gaps.append((previous,row['layerId']))
+            previous=row['layerId']
+            z[previous]=depth+t/2
+            insulated=False
+        else:
+            insulated=True
+        depth+=t
+        e.check('06','stack-depth','cumulative',True,isfinite(depth))
     graph=defaultdict(list)
     by_net=defaultdict(set)
     ports={}
@@ -79,6 +93,7 @@ def route_metrics(spec, board):
         graph[net,u].append((length,v))
         graph[net,v].append((length,u))
     def vertical(item):
+        e.check('06','stack-depth','missing dielectric between copper IDs',[],gaps)
         v=[point(item['Net'],l,item['X'],item['Y']) for l in ids]
         for i,j in zip(v,v[1:]):
             connect(item['Net'],i,j)
@@ -190,6 +205,51 @@ def route_metrics(spec, board):
                 length_mil=total,vias=len(board['vias']))
 
 
+def _foreign_contacts(lines):
+    """Closed straight segments only. Compare exact input coordinates per layer."""
+    from fractions import Fraction
+    from math import isfinite
+
+    def side(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+
+    layers=defaultdict(list)
+    exact={}
+    def ends(i):
+        if i not in exact:
+            row=lines[i]
+            exact[i]=tuple((Fraction(row[k+'X']),Fraction(row[k+'Y']))
+                           for k in ('Start','End'))
+        return exact[i]
+
+    for i,row in enumerate(lines):
+        coords=[row[k] for k in ('StartX','EndX','StartY','EndY')]
+        e.check('06','finite-coordinate',row['PrimitiveId'],True,
+                all(type(t) in (float,int) and isfinite(t) for t in coords))
+        left,right=sorted(coords[:2])
+        low,high=sorted(coords[2:])
+        layers[row['Layer']].append((left,right,low,high,i))
+
+    for layer,boxes in layers.items():
+        active=[]
+        for left,right,low,high,i in sorted(boxes):
+            row=lines[i]
+            active=[item for item in active if item[0]>=left]
+            for _,bottom,top,j in active:
+                other=lines[j]
+                if top<low or high<bottom or row['Net']==other['Net']:
+                    continue
+                # Inclusive boxes already overlap on both axes, including
+                # collinear spans and zero-length point contacts.
+                a,b=ends(i)
+                c,d=ends(j)
+                if side(a,b,c)*side(a,b,d)<=0 and side(c,d,a)*side(c,d,b)<=0:
+                    obj=dict(layer=layer,lines=[[x['PrimitiveId'],x['Net']]
+                                                for x in (other,row)])
+                    raise e.Difference('06','foreign-contact',obj,'separate','contact')
+            active.append((right,low,high,i))
+
+
 def audit(spec, board):
     e.check('06','native','strict',True,board['clear'])
     e.check('06','detail','failed',0,board['detail']['failedItems'])
@@ -201,5 +261,6 @@ def audit(spec, board):
         e.check('06','plane-domain',key,spec['copper'],f['Net'])
         e.check('06','plane-filled',key,True,any(x['fill'] and x['path'] for a in board['areas']
                 if a['PourPrimitiveId']==key and a['Layer']==f['Layer'] for x in a['fills']))
+    _foreign_contacts(board['lines'])
     return route_metrics(spec,board)
 
