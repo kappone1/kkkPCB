@@ -51,7 +51,8 @@ def validate(spec):
     for rail in spec['rails']:
         net = rail['net']
         check('02','budget',net,True,rail.get('basis') in ('specified','calculated')
-              and bool(rail.get('evidence')) and type(rail.get('max_mA')) in (int,float)
+              and bool(rail.get('evidence'))
+              and (not isinstance(rail['evidence'],str) or bool(rail['evidence'].strip())) and type(rail.get('max_mA')) in (int,float)
               and 0 < rail['max_mA'] < float('inf'))
         pins = [(rail['source'],rail['returnPin']),*rail['loads']]
         check('02','load-present',net,True,bool(rail['loads']))
