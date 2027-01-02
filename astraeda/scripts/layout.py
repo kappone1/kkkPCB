@@ -81,7 +81,10 @@ def escapes(items,size,rules):
     spacing=table['tables']['1']['content']
     def clearance(field):
         a,b=sorted([table['column'].index('Track'),table['row'].index(field)])
-        return spacing[b][a]/0.0254
+        value=spacing[b][a]
+        if type(value) not in (int,float) or not math.isfinite(value) or value<0:
+            raise ValueError('invalid spacing')
+        return value/0.0254
     edge=clearance('Board Outline')+track/2
     allpads=[p for c in items.values() for p in c['pads']]
     result={}
