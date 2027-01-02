@@ -86,6 +86,9 @@ def endpoints(spec, actual, stage, pads=False):
     for key, net in nodes.items():
         ref, n = key.rsplit('.',1)
         ids = spec['parts'][ref].get('pads',{}).get(n,[n]) if pads else [n]
+        if pads:
+            check(stage,'pad-identity',key,True,isinstance(ids,(list,tuple)) and bool(ids) and
+                  len(set(map(str,ids)))==len(ids) and all(type(p) in (str,int) and str(p).strip() for p in ids))
         for pad in ids:
             expected[(ref+'.'+str(pad),net)] += 1
     found = Counter(actual)
