@@ -23,7 +23,7 @@ def halfsize(c):
 def locations(spec, items, cluster):
     # Only translates top-side parts. The original orientations are preserved.
     bounds=spec['size']
-    fixed=[r for r,p in spec['parts'].items() if 'fixed' in p]
+    fixed=[r for r,p in spec['parts'].items() if 'fixed' in p or items[r]['PrimitiveLock']]
     groups={a[2].split('.')[0]:a for a in spec['couplings']} if cluster else {}
     order=fixed+sorted(set(groups)-set(fixed))+sorted(set(items)-set(fixed)-set(groups))
     grid=list(product(range(50,bounds[0],20), range(-50,-bounds[1],-20)))
