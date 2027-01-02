@@ -246,6 +246,9 @@ def accept_repair(before, after, net):
     check('06','strict-after',net,True,after['clear'])
     check('06','improve',net,True,len(after['air'])<len(before['air']) and not after['air'])
     check('06','complete',net,0,after['detail']['failedItems'])
+    if 'totalCount' in after['detail']:
+        count=after['detail']['totalCount']
+        check('06','detail-count',net,True,type(count) is int and count==0)
 
 
 def verify_layers(stack, spec):
