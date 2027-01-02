@@ -44,7 +44,7 @@ def validate(spec):
         for i in range(count):
             pin = f'{ref}.{i+1}'
             net = part['pins'][i] if i < len(part['pins']) else None
-            check('03','assigned-pin',pin,True,isinstance(net,str) and bool(net))
+            check('03','assigned-pin',pin,True,isinstance(net,str) and bool(net.strip()))
             nodes[pin] = net
         check('03','pin-count',ref,count,len(part['pins']))
     direction = spec['directions']
