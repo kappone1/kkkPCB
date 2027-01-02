@@ -276,6 +276,9 @@ def via_against_tracks(order, span, position, radius, spacing, tracks):
     """Closest points on foreign straight tracks, including intermediate layers."""
     obstacles=[]
     for t in tracks:
+        width=t.get('LineWidth')
+        check('06','track-width',t.get('PrimitiveId',t.get('Layer')),True,
+              type(width) in (float,int) and isfinite(width) and width>0)
         a=(t['StartX'],t['StartY'])
         b=(t['EndX'],t['EndY'])
         u,v=b[0]-a[0],b[1]-a[1]
