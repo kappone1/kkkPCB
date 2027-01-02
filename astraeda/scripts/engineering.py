@@ -267,7 +267,8 @@ def verify_layers(stack, spec):
     physical=[l for l in stack['layers'] if l['kind']=='copper']
     compare_stack(spec,[l['layerId'] for l in physical])
     for l in physical:
-        check('05','thickness',l['layerId'],True,l['thickness']>0)
+        t=l.get('thickness')
+        check('05','thickness',l['layerId'],True,type(t) in (float,int) and isfinite(t) and t>0)
     return physical
 
 
