@@ -9,6 +9,8 @@ def pads(items):
 
 def radius(p):
     kind,w,h,*_ = p['Pad']
+    if not all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in (w,h)):
+        raise ValueError('invalid pad dimensions')
     if kind=='ELLIPSE' and w==h:
         return w/2
     if kind=='RECT':
