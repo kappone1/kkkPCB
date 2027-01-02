@@ -120,6 +120,8 @@ def partition(functions, groups):
     expected={b['id']:b for b in functions}
     if not groups or len(expected)!=len(functions):
         raise ValueError('missing or repeated functions')
+    if len({g['id'] for g in groups}) != len(groups):
+        raise ValueError('duplicate zone identity')
     assigned=Counter(f for g in groups for f in g['functions'])
     if assigned!=Counter(expected.keys()):
         raise ValueError('each function needs one primary visual assignment')
