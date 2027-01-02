@@ -66,6 +66,7 @@ def validate(spec):
     for supply,ret,cap,ground in spec['couplings']:
         check('03','exclusive',cap,False,cap in used)
         used.add(cap)
+        check('03','coupling-self',cap,True,(supply,ret)!=(cap,ground))
         check('03','coupled',cap,True,any([supply,ret] in r['loads'] and [cap,ground] in r['loads']
                                         for r in spec['rails']))
     for pin in direction:
