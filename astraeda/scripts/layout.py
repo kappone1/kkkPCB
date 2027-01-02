@@ -25,7 +25,7 @@ def locations(spec, items, cluster):
     bounds=spec['size']
     fixed=[r for r,p in spec['parts'].items() if 'fixed' in p]
     groups={a[2].split('.')[0]:a for a in spec['couplings']} if cluster else {}
-    order=fixed+sorted(groups)+sorted(set(items)-set(fixed)-set(groups))
+    order=fixed+sorted(set(groups)-set(fixed))+sorted(set(items)-set(fixed)-set(groups))
     grid=list(product(range(50,bounds[0],20), range(-50,-bounds[1],-20)))
     xy=pads(items)
     boxes=[]
