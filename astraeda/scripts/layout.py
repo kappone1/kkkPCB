@@ -73,7 +73,10 @@ def escapes(items,size,rules):
         if len(sel)!=1 or sel[0]['unit']!='mm':
             raise ValueError('Unknown units or default')
         return sel[0]
-    track=default(cfg['Physics']['Track'])['form']['data']['1']['defaultValue']/0.0254
+    width=default(cfg['Physics']['Track'])['form']['data']['1']['defaultValue']
+    if type(width) not in (int,float) or not math.isfinite(width) or width<=0:
+        raise ValueError('invalid track width')
+    track=width/0.0254
     table=default(cfg['Spacing']['Safe Spacing'])
     spacing=table['tables']['1']['content']
     def clearance(field):
