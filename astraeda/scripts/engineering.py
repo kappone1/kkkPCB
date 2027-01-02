@@ -243,6 +243,12 @@ def protected(board, target):
 
 def accept_repair(before, after, net):
     check('06','protected-copper',net,protected(before,net),protected(after,net))
+    for kind in ('lines','vias'):
+        def locked(board):
+            return Counter(fingerprint(obj) for obj in board[kind]
+                           if obj['Net']==net and obj.get('PrimitiveLock'))
+        missing=locked(before)-locked(after)
+        check('06','locked-target',(net,kind),[],sorted(missing.elements()))
     check('06','strict-after',net,True,after['clear'])
     check('06','improve',net,True,len(after['air'])<len(before['air']) and not after['air'])
     check('06','complete',net,0,after['detail']['failedItems'])
