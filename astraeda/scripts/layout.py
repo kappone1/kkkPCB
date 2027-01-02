@@ -91,6 +91,8 @@ def escapes(items,size,rules):
     for p in allpads:
         x,y=p['X'],p['Y']
         reach=radius(p)+track+10
+        if not (edge<=x<=size[0]-edge and edge<=-y<=size[1]-edge):
+            continue
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
             if not (edge<=x+dx*reach<=size[0]-edge and edge<=-y-dy*reach<=size[1]-edge):
                 continue
